@@ -1,0 +1,43 @@
+pipeline {
+    agent any
+    tools {
+        jdk 'JDK21'
+        maven 'M3'
+    }
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+    options {
+        timeout(time: 15, unit: 'MINUTES')
+    }
+    stages {
+        stage('Checkout') {
+            steps { checkout scm }
+        }
+        stage('Tests unitaires') {
+            steps {
+                withEnv(['SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3307/autoloc_db?createDatabaseIfNotExist=true',
+                         'SPRING_DATASOURCE_USERNAME=root',
+                         'SPRING_DATASOURCE_PASSWORD=root']) {
+                    sh 'mvn -B test'
+                }
+            }
+            post {
+                always { junit allowEmptyResults: true, testResults: 'target/surefire-reports/*.xml' }
+            }
+        }
+        stage('Package') {
+            steps { sh 'mvn -B package -DskipTests' }
+        }
+        stage('Archive') {
+            steps {
+                sh 'ls -l target/*.jar'
+                archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+            }
+        }
+    }
+    post {
+        success { echo 'CI OK: livrable généré dans target/' }
+        failure { echo 'CI KO: voir Console Output' }
+    }
+}
